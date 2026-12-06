@@ -1,0 +1,7 @@
+MI MENU - PRIMERA VERSION
+
+Sube index.html, manifest.webmanifest, sw.js y la carpeta assets a la raiz de un repositorio GitHub Pages. Abre index.html para probar en un ordenador.
+
+Incluye 161 recetas con fotografias extraidas de las capturas. Los ingredientes y elaboraciones aun requieren transcripcion y verificacion: no utilices la lista de compra como definitiva hasta revisarlos y guardarlos en las fichas.
+
+Los datos se guardan localmente en cada navegador. Usa Historial > Exportar datos para hacer copias. No hay sincronizacion entre moviles.
