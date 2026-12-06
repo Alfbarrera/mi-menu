@@ -1,7 +1,24 @@
-MI MENU - PRIMERA VERSION
+MI MENU - VERSION 2 (FAMILIAR, PREPARADA PARA CONEXION)
 
-Sube index.html, manifest.webmanifest, sw.js y la carpeta assets a la raiz de un repositorio GitHub Pages. Abre index.html para probar en un ordenador.
+CONTENIDO: index.html, app.js, recipes.js, sw.js, manifest.webmanifest, supabase.sql y carpeta assets.
 
-Incluye 161 recetas con fotografias extraidas de las capturas. Los ingredientes y elaboraciones aun requieren transcripcion y verificacion: no utilices la lista de compra como definitiva hasta revisarlos y guardarlos en las fichas.
+IMPORTANTE
+Esta version incluye 161 recetas con sus fotografias y nombres. Las cantidades y elaboraciones de las capturas TODAVIA NO estan transcritas; no se deben inventar ni utilizar como lista de compra completa. Pueden editarse manualmente desde la ficha de cada receta. La lista muestra ingredientes introducidos, suma cantidades, identifica numero de recetas y dias, y permite marcar comprados.
 
-Los datos se guardan localmente en cada navegador. Usa Historial > Exportar datos para hacer copias. No hay sincronizacion entre moviles.
+ACTUALIZACION EN GITHUB PAGES
+1. Haz copia de seguridad de los datos existentes desde Historial en la aplicacion anterior.
+2. En tu repositorio mi-menu, reemplaza index.html, sube app.js, recipes.js, sw.js, manifest.webmanifest, supabase.sql y LEEME.txt. No hace falta volver a subir assets si conservas los mismos nombres de imagen (los identificadores estan basados en el orden alfabetico de los archivos originales).
+3. Si no estas seguro de que los archivos de imagen coinciden, reemplaza toda la carpeta assets por la que incluye este ZIP (en tandas de menos de 100 archivos).
+4. Recarga la web. Esta version intenta importar los datos locales de la version anterior en el mismo navegador.
+
+SINCRONIZACION FAMILIAR (NO ACTIVA HASTA CONFIGURAR)
+1. Crear proyecto personal en Supabase.
+2. Ejecutar supabase.sql en SQL Editor.
+3. Crear DOS usuarios independientes en Authentication > Users y verificar sus correos.
+4. Crear familia y dar de alta los dos UUID de usuario siguiendo las instrucciones comentadas al final de supabase.sql. Copiar UUID de familia.
+5. En ambos moviles pulsar indicador "Local" arriba a la derecha, introducir URL de Supabase, clave PUBLICA publishable/anon e ID de familia. Iniciar sesion con correo y contrasena de cada uno.
+6. Ambos tienen los mismos permisos. Los cambios se comprueban cada 5 segundos mientras la aplicacion esta abierta y visible.
+
+SEGURIDAD: Nunca publiques service_role, secret keys, contrasenas ni credenciales de usuario en GitHub. Solo clave publica. RLS limita acceso a miembros. Exporta copia de seguridad antes de sincronizar por primera vez. Si hay cambios simultaneos sobre el mismo documento, la aplicacion avisa de conflicto y no los fusiona automaticamente.
+
+LIMITACIONES: No hay edicion simultanea fusionada ni funcionamiento compartido sin Internet. La sesion se pierde al cerrar o recargar la pagina; hay que volver a iniciar sesion. Los datos locales siguen disponibles. La lista de compra no es fiable hasta introducir ingredientes correctamente.
