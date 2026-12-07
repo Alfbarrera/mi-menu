@@ -1,24 +1,28 @@
-MI MENU - VERSION 2 (FAMILIAR, PREPARADA PARA CONEXION)
+MI MENÚ 7.0 - VERSIÓN TEMPORAL PARA AUDITAR INGREDIENTES
 
-CONTENIDO: index.html, app.js, recipes.js, sw.js, manifest.webmanifest, supabase.sql y carpeta assets.
+ACTUALIZACIÓN EN GITHUB PAGES
+1. Antes de actualizar, abre Mi Menú en el móvil/ordenador donde tengas menús y usa Historial > Exportar para hacer copia de seguridad.
+2. En la RAÍZ del repositorio mi-menu sustituye index.html, app.js, recipes.js, ingredient_map.js, manifest.webmanifest, sw.js, supabase.sql y LEEME.txt.
+3. Añade los DOS nuevos iconos icon-192.png e icon-512.png en la RAÍZ. No los pongas dentro de assets.
+4. NO vuelvas a subir la carpeta assets: sus 161 fotografías son las mismas que en la versión anterior.
+5. Espera a GitHub Pages y recarga la página. En Android abre Chrome y prueba Instalar aplicación. Si sigue apareciendo la versión antigua, borra caché del sitio o recarga.
 
-IMPORTANTE
-Esta version incluye 161 recetas con sus fotografias y nombres. Las cantidades y elaboraciones de las capturas TODAVIA NO estan transcritas; no se deben inventar ni utilizar como lista de compra completa. Pueden editarse manualmente desde la ficha de cada receta. La lista muestra ingredientes introducidos, suma cantidades, identifica numero de recetas y dias, y permite marcar comprados.
+FUNCIONES NUEVAS
+- COMPRA > Generar lista completa (161 recetas): opción TEMPORAL para revisar todas las recetas, independiente del menú de la semana. Exportar revisión .txt permite anotar fallos con producto, cantidad y recetas. ESTA OPCIÓN DEBE RETIRARSE en la versión posterior a la revisión.
+- Comensales: cambiar el valor semanal actualiza los platos que no tienen un número particular de comensales. Un plato con comensales específicos mantiene su ajuste.
+- Eliminar lista de compra de una semana con confirmación: no borra el calendario. Volver a pulsar Generar compra desde Semana la reconstruye.
+- Al tocar una casilla ocupada: Ver receta / Sustituir / Quitar del calendario. Quitar deja la casilla vacía.
+- Al seleccionar un plato repetido en otra casilla, se pregunta si se quiere repetir.
+- Las recetas se abren en modo lectura; Editar habilita campos y Guardar confirma. Cancelar descarta cambios.
+- Preparación PWA con iconos de chef y service worker para instalación Android.
+- Se conserva calendario, lista por categorías, orden manual, favoritos, historial y preparación de Supabase, todavía INACTIVA.
 
-ACTUALIZACION EN GITHUB PAGES
-1. Haz copia de seguridad de los datos existentes desde Historial en la aplicacion anterior.
-2. En tu repositorio mi-menu, reemplaza index.html, sube app.js, recipes.js, sw.js, manifest.webmanifest, supabase.sql y LEEME.txt. No hace falta volver a subir assets si conservas los mismos nombres de imagen (los identificadores estan basados en el orden alfabetico de los archivos originales).
-3. Si no estas seguro de que los archivos de imagen coinciden, reemplaza toda la carpeta assets por la que incluye este ZIP (en tandas de menos de 100 archivos).
-4. Recarga la web. Esta version intenta importar los datos locales de la version anterior en el mismo navegador.
+LIMITACIONES
+- La transcripción original de ingredientes se realizó por OCR y aún puede contener errores. Esta versión sirve para detectarlos, NO garantiza cantidades correctas para comprar.
+- La lista completa temporal toma cada receta una sola vez, con cantidades base para 1 persona, sin cambiar el menú real.
+- La lista completa puede ser larga; utiliza Exportar revisión .txt para anotar correcciones.
+- No se ha podido verificar una instalación real en tu dispositivo Android desde este entorno. Debes probarla después de publicar.
+- Las recetas que hayas personalizado previamente mantienen esos cambios por encima de las nuevas cantidades de catálogo.
+- Supabase sigue sin configurar. No hay sincronización familiar activa.
 
-SINCRONIZACION FAMILIAR (NO ACTIVA HASTA CONFIGURAR)
-1. Crear proyecto personal en Supabase.
-2. Ejecutar supabase.sql en SQL Editor.
-3. Crear DOS usuarios independientes en Authentication > Users y verificar sus correos.
-4. Crear familia y dar de alta los dos UUID de usuario siguiendo las instrucciones comentadas al final de supabase.sql. Copiar UUID de familia.
-5. En ambos moviles pulsar indicador "Local" arriba a la derecha, introducir URL de Supabase, clave PUBLICA publishable/anon e ID de familia. Iniciar sesion con correo y contrasena de cada uno.
-6. Ambos tienen los mismos permisos. Los cambios se comprueban cada 5 segundos mientras la aplicacion esta abierta y visible.
-
-SEGURIDAD: Nunca publiques service_role, secret keys, contrasenas ni credenciales de usuario en GitHub. Solo clave publica. RLS limita acceso a miembros. Exporta copia de seguridad antes de sincronizar por primera vez. Si hay cambios simultaneos sobre el mismo documento, la aplicacion avisa de conflicto y no los fusiona automaticamente.
-
-LIMITACIONES: No hay edicion simultanea fusionada ni funcionamiento compartido sin Internet. La sesion se pierde al cerrar o recargar la pagina; hay que volver a iniciar sesion. Los datos locales siguen disponibles. La lista de compra no es fiable hasta introducir ingredientes correctamente.
+Visual en este archivo fue generado con Microsoft Copilot.
