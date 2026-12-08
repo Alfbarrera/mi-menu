@@ -1,0 +1,78 @@
+/* Mi Menú 9 - extensión local, carga DESPUÉS de app.js. No sustituye la biblioteca nutricional. */
+(()=>{
+'use strict';
+const KEY='mimenu-v9-recetas';
+const CATS=['desayuno','comida','merienda','cena'];
+const LABEL={desayuno:'Desayuno',comida:'Comida',merienda:'Merienda',cena:'Cena'};
+const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let extras=[];try{extras=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}
+if(!Array.isArray(extras))extras=[];
+const known=new Set(RECIPES.map(r=>r.id));
+function store(){try{localStorage.setItem(KEY,JSON.stringify(extras))}catch(e){alert('No hay espacio para guardar esta receta. Reduce la imagen o exporta tus datos.')}}
+function refresh(){for(const r of extras){if(!known.has(r.id)){RECIPES.push(r);known.add(r.id)}}}
+refresh();
+const baseRenderRecipes=renderRecipes,basePicker=picker,baseGenerate=generate,baseSettings=settings,baseApplySettings=applySettings,baseRenderWeek=renderWeek,baseBackup=backup,baseRestoreFile=restoreFile;
+const pickCollection=r=>r.collection||'nutricional';
+let libraryCollection='nutricional';
+function collectionForWeek(){return w().collection||'nutricional'}
+function allowed(r){let col=collectionForWeek();return col==='todas'||pickCollection(r)===col}
+function withFilteredRecipes(fn){const hidden=[];for(let i=RECIPES.length-1;i>=0;i--)if(!allowed(RECIPES[i]))hidden.push([i,RECIPES.splice(i,1)[0]]);try{return fn()}finally{hidden.sort((a,b)=>a[0]-b[0]).forEach(([i,r])=>RECIPES.splice(i,0,r))}}
+// Selection and automatic generation respect collection, including favorites and exclusions.
+window.picker=function(){return withFilteredRecipes(()=>basePicker())};
+window.generate=function(){return withFilteredRecipes(()=>baseGenerate())};
+// Library: preserve existing filters and editing, but offer collection tabs and new recipe actions.
+window.renderRecipes=function(){
+ const hidden=[];if(libraryCollection!=='todas')for(let i=RECIPES.length-1;i>=0;i--)if(pickCollection(RECIPES[i])!==libraryCollection)hidden.push([i,RECIPES.splice(i,1)[0]]);
+ try{baseRenderRecipes()}finally{hidden.sort((a,b)=>a[0]-b[0]).forEach(([i,r])=>RECIPES.splice(i,0,r))}
+ const content=document.querySelector('#main');if(!content)return;
+ const bar=document.createElement('div');bar.className='v9bar';bar.innerHTML=`<div class="v9tabs">${[['nutricional','🥗 Plan nutricional'],['personal','👨‍🍳 Mis recetas'],['todas','🍽️ Todas']].map(([k,v])=>`<button type="button" class="btn ${libraryCollection===k?'active':''}" data-collection="${k}">${v}</button>`).join('')}</div><button class="btn mainbtn" type="button" id="v9add">＋ Añadir receta</button>`;
+ content.prepend(bar);
+ bar.querySelectorAll('[data-collection]').forEach(b=>b.addEventListener('click',()=>{libraryCollection=b.dataset.collection;window.renderRecipes()}));
+ bar.querySelector('#v9add').addEventListener('click',showAdd);
+};
+// Set collection on each week without touching any other setting.
+window.settings=function(){baseSettings();const dialog=document.querySelector('#dialog');if(!dialog)return;const wrapper=document.createElement('label');wrapper.className='field';wrapper.innerHTML=`Colección para esta semana<select id="v9weekcollection"><option value="nutricional">🥗 Plan nutricional</option><option value="personal">👨‍🍳 Mis recetas</option><option value="todas">🍽️ Combinada</option></select>`;
+ const button=[...dialog.querySelectorAll('button')].find(x=>/Guardar/.test(x.textContent));if(button)button.before(wrapper);else dialog.append(wrapper);
+ wrapper.querySelector('select').value=collectionForWeek();
+};
+window.applySettings=function(){const sel=document.querySelector('#v9weekcollection');const value=sel?.value;const result=baseApplySettings();if(value&&CATS.length){w().collection=value;save();render()}return result};
+// Show per-slot diners controls next to each selected dish in BOTH calendar views.
+function enhanceWeek(){const root=document.querySelector('#main');if(!root)return;root.querySelectorAll('button[onclick^="choose("]').forEach(btn=>{
+ const m=btn.getAttribute('onclick').match(/choose\((\d+),\s*'([^']+)'\)/);if(!m)return;
+ const dayIndex=Number(m[1]),cat=m[2],s=slot(dayIndex,cat);if(!s)return;
+ const wrap=document.createElement('div');wrap.className='v9slot';btn.parentNode.insertBefore(wrap,btn);wrap.append(btn);
+ const control=document.createElement('label');control.className='v9people';control.innerHTML=`👥 <select aria-label="Comensales de ${LABEL[cat]} del ${dayIndex+1}" title="Comensales de este plato">${Array.from({length:16},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('')}</select>`;
+ const select=control.querySelector('select');select.value=String(s.people||w().people);
+ select.addEventListener('change',()=>{let n=Number(select.value);if(!Number.isInteger(n)||n<1||n>16)return;s.people=n;s.peopleOverride=true;save();render()});
+ wrap.append(control);
+ });}
+window.renderWeek=function(){baseRenderWeek();enhanceWeek()};
+function showAdd(){
+ const dialog=document.querySelector('#dialog');if(!dialog)return;
+ document.querySelector('#modal').classList.add('show');
+ dialog.innerHTML=`<h2>➕ Añadir a Mis recetas</h2><p>Importa desde una web compatible, introduce una receta o duplica una existente.</p><div class="v9tabs"><button class="btn" type="button" id="v9urltab">🔗 Enlace</button><button class="btn" type="button" id="v9manualtab">✏️ Manual</button><button class="btn" type="button" id="v9copytab">📋 Duplicar</button></div><div id="v9form"></div><button class="btn" type="button" id="v9close">Cerrar</button>`;
+ dialog.querySelector('#v9close').onclick=()=>document.querySelector('#modal').classList.remove('show');
+ dialog.querySelector('#v9urltab').onclick=()=>showURL();dialog.querySelector('#v9manualtab').onclick=()=>editForm();dialog.querySelector('#v9copytab').onclick=()=>showCopy();showURL();
+}
+function showURL(){const host=document.querySelector('#v9form');host.innerHTML=`<label class="field">Enlace de la receta<input id="v9url" type="url" placeholder="https://ejemplo.com/receta"></label><button type="button" class="btn mainbtn" id="v9import">Importar desde enlace</button><div class="notice" id="v9notice">Funciona con páginas que permitan leer sus datos de receta desde el navegador. Otras webs bloquean la importación directa.</div>`;host.querySelector('#v9import').onclick=importURL}
+function normalizeRecipeObject(o){if(Array.isArray(o))o=o.find(x=>o&&(/Recipe$/.test(String(o['@type']))||String(o['@type']).includes('Recipe')))||o[0];if(!o||typeof o!=='object')return null;let type=o['@type'];if(!(Array.isArray(type)?type.includes('Recipe'):String(type||'').includes('Recipe')))return null;let steps=o.recipeInstructions||[];if(typeof steps==='string')steps=[steps];const name=o.name||'';const ingredients=Array.isArray(o.recipeIngredient)?o.recipeIngredient:[];const image=typeof o.image==='string'?o.image:Array.isArray(o.image)?(typeof o.image[0]==='string'?o.image[0]:o.image[0]?.url):o.image?.url;let yieldText=String(o.recipeYield?.[0]||o.recipeYield||'1');let servings=Number((yieldText.match(/\d+/)||['1'])[0]);return {name:String(name),ingredients:ingredients.map(String),steps:steps.map(x=>typeof x==='string'?x:x.text||'').filter(Boolean).join('\n'),imageUrl:image||'',servings:Number.isFinite(servings)&&servings>0?servings:1}}
+function findRecipe(data){if(!data)return null;if(Array.isArray(data)){for(const x of data){let r=findRecipe(x);if(r)return r}return null}let r=normalizeRecipeObject(data);if(r)return r;if(data['@graph'])return findRecipe(data['@graph']);return null}
+async function importURL(){let input=document.querySelector('#v9url');let url=input?.value.trim();const notice=document.querySelector('#v9notice');try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol))throw Error('Usa un enlace http o https');notice.textContent='Leyendo receta…';let res=await fetch(u.href,{mode:'cors'});if(!res.ok)throw Error('La página no respondió correctamente');let html=await res.text();let doc=new DOMParser().parseFromString(html,'text/html');let result=null;for(let el of doc.querySelectorAll('script[type="application/ld+json"]')){try{result=findRecipe(JSON.parse(el.textContent));if(result)break}catch{}}if(!result)throw Error('No se encontraron datos estructurados de receta');editForm({...result,source:url});}catch(e){notice.textContent='No se pudo importar automáticamente: '+e.message+'. Puedes pegar los ingredientes manualmente o probar con una captura.'}}
+function showCopy(){const host=document.querySelector('#v9form');host.innerHTML=`<label class="field">Selecciona una receta<select id="v9source"><option value="">Seleccionar…</option>${RECIPES.map(r=>`<option value="${r.id}">${escapeHTML(r.name)}</option>`).join('')}</select></label><button class="btn mainbtn" type="button" id="v9duplicate">Crear copia editable</button>`;host.querySelector('#v9duplicate').onclick=()=>{let r=RECIPES.find(x=>String(x.id)===host.querySelector('#v9source').value);if(!r)return alert('Elige una receta');editForm({name:r.name+' (mi versión)',category:r.category,ingredients:(state.custom[r.id]?.ingredients||r.ingredients).slice(),steps:state.custom[r.id]?.steps||r.steps,servings:1,source:'Copia de '+r.name})}}
+function editForm(data={}){const host=document.querySelector('#v9form');if(!host)return;host.innerHTML=`<form id="v9recipeform"><label class="field">Nombre<input id="v9name" required maxlength="180"></label><label class="field">Categoría<select id="v9cat">${CATS.map(x=>`<option value="${x}">${LABEL[x]}</option>`).join('')}</select></label><label class="field">Raciones originales<input id="v9servings" type="number" min="1" max="50" value="1"></label><label class="field">Ingredientes, uno por línea<textarea id="v9ingredients" required rows="7"></textarea></label><label class="field">Elaboración<textarea id="v9steps" rows="7"></textarea></label><label class="field">Fotografía desde el móvil<input id="v9photo" type="file" accept="image/*"></label><div class="v9preview" id="v9preview"></div><button type="submit" class="btn mainbtn">💾 Guardar en Mis recetas</button></form>`;
+ const form=host.querySelector('form');form.querySelector('#v9name').value=data.name||'';form.querySelector('#v9cat').value=CATS.includes(data.category)?data.category:'comida';form.querySelector('#v9servings').value=data.servings||1;form.querySelector('#v9ingredients').value=(data.ingredients||[]).join('\n');form.querySelector('#v9steps').value=data.steps||'';
+ if(data.imageUrl){const img=document.createElement('img');img.src=data.imageUrl;img.style.cssText='max-height:120px;max-width:100%;border-radius:10px';host.querySelector('#v9preview').append(img)}
+ form.onsubmit=async e=>{e.preventDefault();const name=form.querySelector('#v9name').value.trim(),cat=form.querySelector('#v9cat').value,servings=Number(form.querySelector('#v9servings').value),ingredients=form.querySelector('#v9ingredients').value.split('\n').map(x=>x.trim()).filter(Boolean),steps=form.querySelector('#v9steps').value.trim();if(!name||!ingredients.length||!Number.isInteger(servings)||servings<1||servings>50)return alert('Completa nombre, ingredientes y raciones');
+ let image='';const file=form.querySelector('#v9photo').files[0];if(file){if(file.size>7e6)return alert('La foto supera 7 MB. Usa una más pequeña');image=await resizeImage(file)}else if(data.imageUrl){image=data.imageUrl}
+ if(RECIPES.some(r=>r.name.toLocaleLowerCase('es-ES')===name.toLocaleLowerCase('es-ES'))&&!confirm('Ya existe una receta con ese nombre. ¿Guardar otra versión?'))return;const id=Date.now()+Math.floor(Math.random()*10000);const recipe={id,name,category:cat,collection:'personal',image:image||'recipe-placeholder.svg',ingredients:scaleLines(ingredients,servings),steps,source:data.source||'',servingsOriginal:servings};
+ extras.push(recipe);store();refresh();document.querySelector('#modal').classList.remove('show');libraryCollection='personal';page='recipes';filter='all';search='';render();alert('Receta guardada en Mis recetas')};
+}
+function scaleLines(lines,servings){if(servings===1)return lines;return lines.map(line=>{let m=line.match(/^(\d+(?:[,.]\d+)?)\s*(g|kg|ml|l|ud|uds|unidades?)\s+(.*)$/i);if(!m)return line;let amount=Number(m[1].replace(',','.'))/servings;return amount.toLocaleString('es-ES',{maximumFractionDigits:3})+' '+m[2]+' '+m[3]})}
+function resizeImage(file){return new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>{let image=new Image();image.onload=()=>{let canvas=document.createElement('canvas');let scale=Math.min(1,600/Math.max(image.width,image.height));canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.73))};image.onerror=()=>reject(Error('Imagen no válida'));image.src=reader.result};reader.onerror=reject;reader.readAsDataURL(file)})}
+// Save custom recipes in existing JSON backup as well, so a device change can restore them.
+window.backup=function(){let snapshot={...state,customRecipes:extras};const blob=new Blob([JSON.stringify(snapshot)],{type:'application/json'});let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mi-menu-con-recetas-personales.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+window.restoreFile=async function(input){try{const file=input.files?.[0];if(!file)return;const value=JSON.parse(await file.text());if(!value.weeks||!Array.isArray(value.fav))throw Error('Formato no válido');if(!confirm('¿Restaurar los datos y las recetas personales?'))return;const imported=Array.isArray(value.customRecipes)?value.customRecipes:[];for(const r of imported)if(!extras.some(x=>x.id===r.id))extras.push(r);store();refresh();delete value.customRecipes;state=value;save();render()}catch(e){alert('No se pudo importar: '+e.message)}};
+const style=document.createElement('style');style.textContent=`.v9bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:10px 0 16px}.v9tabs{display:flex;gap:6px;flex-wrap:wrap}.v9tabs .btn{font-size:13px;padding:9px}.v9slot{display:flex;align-items:center;gap:6px;min-width:0}.v9slot>.meal,.v9slot>.cell{flex:1;min-width:0}.v9people{white-space:nowrap;background:#e9d9c5;border-radius:10px;padding:6px;font-size:12px;display:flex;align-items:center}.v9people select{max-width:55px;background:#fffcf7;border:1px solid #c8b6a3;border-radius:7px;padding:7px;color:#493729}.v9slot .cell img{max-width:100%}@media(max-width:430px){.v9slot{flex-wrap:wrap}.v9people{margin-left:auto}}`;document.head.append(style);
+// Initial view was rendered by app.js before this extension loaded.
+if(page==='week')window.renderWeek();else if(page==='recipes')window.renderRecipes();
+})();
