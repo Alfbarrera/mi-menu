@@ -1,28 +1,22 @@
-MI MENÚ 7.0 - VERSIÓN TEMPORAL PARA AUDITAR INGREDIENTES
+MI MENÚ 8.0 - CORRECCIONES DEFINITIVAS DE LA AUDITORÍA
 
 ACTUALIZACIÓN EN GITHUB PAGES
-1. Antes de actualizar, abre Mi Menú en el móvil/ordenador donde tengas menús y usa Historial > Exportar para hacer copia de seguridad.
-2. En la RAÍZ del repositorio mi-menu sustituye index.html, app.js, recipes.js, ingredient_map.js, manifest.webmanifest, sw.js, supabase.sql y LEEME.txt.
-3. Añade los DOS nuevos iconos icon-192.png e icon-512.png en la RAÍZ. No los pongas dentro de assets.
-4. NO vuelvas a subir la carpeta assets: sus 161 fotografías son las mismas que en la versión anterior.
-5. Espera a GitHub Pages y recarga la página. En Android abre Chrome y prueba Instalar aplicación. Si sigue apareciendo la versión antigua, borra caché del sitio o recarga.
+1. Exporta primero una copia de seguridad de los menús y recetas editadas desde Historial.
+2. En la raíz de tu repositorio mi-menu sustituye index.html, app.js, recipes.js, ingredient_map.js, manifest.webmanifest, sw.js, supabase.sql y LEEME.txt.
+3. Mantén icon-192.png e icon-512.png de la versión anterior. No hace falta volver a subirlos.
+4. NO vuelvas a subir assets: las 161 fotografías son las mismas.
+5. Recarga la web; si ves archivos antiguos, haz una recarga forzada.
 
-FUNCIONES NUEVAS
-- COMPRA > Generar lista completa (161 recetas): opción TEMPORAL para revisar todas las recetas, independiente del menú de la semana. Exportar revisión .txt permite anotar fallos con producto, cantidad y recetas. ESTA OPCIÓN DEBE RETIRARSE en la versión posterior a la revisión.
-- Comensales: cambiar el valor semanal actualiza los platos que no tienen un número particular de comensales. Un plato con comensales específicos mantiene su ajuste.
-- Eliminar lista de compra de una semana con confirmación: no borra el calendario. Volver a pulsar Generar compra desde Semana la reconstruye.
-- Al tocar una casilla ocupada: Ver receta / Sustituir / Quitar del calendario. Quitar deja la casilla vacía.
-- Al seleccionar un plato repetido en otra casilla, se pregunta si se quiere repetir.
-- Las recetas se abren en modo lectura; Editar habilita campos y Guardar confirma. Cancelar descarta cambios.
-- Preparación PWA con iconos de chef y service worker para instalación Android.
-- Se conserva calendario, lista por categorías, orden manual, favoritos, historial y preparación de Supabase, todavía INACTIVA.
+NOVEDADES
+- Aplicadas las 76 decisiones del Excel de revisión de ingredientes. Las 19 correcciones escritas por Alfons prevalecen sobre las propuestas.
+- Se han corregido nombres, unificado denominaciones y eliminado encabezados o fragmentos identificados como no ingredientes.
+- Todos los ingredientes originales se muestran con inicial mayúscula tras la cantidad y unidad, y los productos de compra empiezan con mayúscula.
+- RETIRADO el botón temporal «Generar lista completa (161 recetas)» y la exportación temporal de revisión.
+- Se mantienen la compra semanal, la agrupación por categorías, el orden arrastrable, los comprados al final, el historial y la edición protegida de recetas.
+- La lista de compra sigue ajustando cantidades según comensales, con las excepciones configuradas por plato.
+- La PWA y la preparación para Supabase siguen incluidas. La nube continúa INACTIVA.
 
-LIMITACIONES
-- La transcripción original de ingredientes se realizó por OCR y aún puede contener errores. Esta versión sirve para detectarlos, NO garantiza cantidades correctas para comprar.
-- La lista completa temporal toma cada receta una sola vez, con cantidades base para 1 persona, sin cambiar el menú real.
-- La lista completa puede ser larga; utiliza Exportar revisión .txt para anotar correcciones.
-- No se ha podido verificar una instalación real en tu dispositivo Android desde este entorno. Debes probarla después de publicar.
-- Las recetas que hayas personalizado previamente mantienen esos cambios por encima de las nuevas cantidades de catálogo.
-- Supabase sigue sin configurar. No hay sincronización familiar activa.
+IMPORTANTE
+Las cantidades originales proceden de lectura OCR y no se han comprobado manualmente una por una. Algunas entradas ambiguas pueden necesitar todavía corrección desde la ficha de receta. No se han inventado cantidades nuevas. Las personalizaciones guardadas localmente prevalecen sobre el catálogo actualizado, por lo que una receta ya editada puede conservar un nombre anterior hasta que la revises.
 
 Visual en este archivo fue generado con Microsoft Copilot.
