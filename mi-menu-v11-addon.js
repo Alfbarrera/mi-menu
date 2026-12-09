@@ -1,0 +1,22 @@
+/* Mi Menú 11 - mejoras de usabilidad, compatible con el módulo familiar existente. */
+(()=>{'use strict';
+const oldWeek=window.renderWeek,oldShop=window.renderShop,oldDetail=window.detail;
+let shopWeek=null;
+const getWeek=()=>week;
+function shift(date,n){let d=new Date(date+'T12:00:00');if(!Number.isFinite(d.getTime()))return date;d.setDate(d.getDate()+7*n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function withShopWeek(fn){if(!shopWeek||shopWeek===week)return fn();let old=week;try{week=shopWeek;return fn()}finally{week=old}}
+function cleanWeek(){let current=w();if(!current||!current.slots||!Object.keys(current.slots).length){alert('Esta semana ya está vacía.');return}if(!confirm('¿Quitar TODOS los platos de esta semana? Se conservarán las recetas, los comensales y la configuración.'))return;current.slots={};if(state.checked)delete state.checked[week];if(state.shoppingDeleted)delete state.shoppingDeleted[week];save();render()}
+window.renderWeek=function(){oldWeek();const root=document.querySelector('#main');if(!root)return;const btn=document.createElement('button');btn.type='button';btn.className='btn danger';btn.textContent='🗑 Limpiar semana';btn.onclick=cleanWeek;let bar=root.querySelector('.weekbar')||root.querySelector('.actions');if(bar)bar.append(btn);else root.prepend(btn)};
+window.renderShop=function(){if(!shopWeek)shopWeek=getWeek();withShopWeek(()=>oldShop());let root=document.querySelector('#main');if(!root)return;let nav=document.createElement('div');nav.className='v11-shopnav';nav.innerHTML='<button type="button" class="btn" data-move="-1">◀ Anterior</button><strong id="v11weeklabel"></strong><button type="button" class="btn" data-move="1">Siguiente ▶</button><button type="button" class="btn" data-today="1">Esta semana</button>';root.prepend(nav);let text=nav.querySelector('#v11weeklabel');text.textContent='Compra · '+shopWeek;nav.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{shopWeek=shift(shopWeek,Number(b.dataset.move));window.renderShop()});nav.querySelector('[data-today]').onclick=()=>{shopWeek=getWeek();window.renderShop()};};
+// Existing shopping controls use the current global week; temporarily switch for each action.
+for(const name of ['checkItem','moveProduct','changeCategory','moveCategory','deleteShopping','openShopping']){const orig=window[name];if(typeof orig!=='function')continue;window[name]=function(...args){return withShopWeek(()=>orig(...args))}}
+// If a shopping action calls render(), ensure the displayed shopping week remains selected.
+const oldRender=window.render;window.render=function(...args){const result=oldRender(...args);if(page==='shop'&&shopWeek&&shopWeek!==week)window.renderShop();return result};
+// Format imported recipe steps in the visible recipe dialog, without changing source data.
+window.detail=function(id,...args){let result=oldDetail(id,...args);let recipe=RECIPES.find(r=>r.id===id);if(recipe?.collection==='personal'){let textarea=document.querySelector('#steps');if(textarea&&textarea.readOnly){let text=textarea.value.trim();if(text&&!/\n/.test(text)){let parts=text.split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ])/).filter(Boolean);if(parts.length>1)textarea.value=parts.map((x,i)=>(i+1)+'. '+x).join('\n\n')}}}return result};
+// Normalize display of common imported units; leave original nutritional recipes untouched.
+function importedUnits(){for(const r of RECIPES){if(r.collection!=='personal'||!Array.isArray(r.ingredients))continue;r.ingredients=r.ingredients.map(x=>x.replace(/(\d+(?:[,.]\d+)?)\s*count\b/gi,(_,n)=>{let q=Number(n.replace(',','.'));let servings=Number(r.servingsOriginal)||1;return (q/servings).toLocaleString('es-ES',{maximumFractionDigits:3})+' unidades de'}).replace(/(\d+(?:[,.]\d+)?)\s*gr\b/gi,'$1 g').replace(/(\d+(?:[,.]\d+)?)\s*ml\b/gi,'$1 ml'))}}
+importedUnits();
+const originalRecipes=window.renderRecipes;if(typeof originalRecipes==='function')window.renderRecipes=function(...args){importedUnits();return originalRecipes(...args)};
+const css=document.createElement('style');css.textContent='.v11-shopnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fffcf7;border:1px solid #e1d5c6;border-radius:14px;padding:10px;margin:10px 0 16px}.v11-shopnav strong{font-size:14px}.v11-shopnav .btn{padding:8px 10px}.danger{color:#943f35!important;background:#f8e5df!important}';document.head.append(css);
+})();
