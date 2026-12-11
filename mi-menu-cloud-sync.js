@@ -28,9 +28,86 @@ function saveConfig(){let u=$('#cloudUrl').value.trim(),key=$('#cloudKey').value
 function showWelcome(){let d=document.createElement('div');d.id='cloudDialog';d.className='cloud-overlay';d.innerHTML=`<div class="cloud-card"><h2>¿Qué datos quieres usar?</h2><p>Has iniciado sesión. Para proteger tus menús, elige cómo empezar.</p><button type="button" class="btn mainbtn" id="cloudLoad">Cargar los datos familiares en este dispositivo</button><button type="button" class="btn" id="cloudUpload">Subir mis datos actuales a la familia</button><button type="button" class="btn" id="cloudLater">Decidir después</button><p class="cloud-note">Recomendación: en el dispositivo con las recetas y menús actuales, sube primero tus datos. En el segundo dispositivo, cárgalos desde la familia. Conserva tu copia de seguridad JSON.</p></div>`;document.body.append(d);$('#cloudLoad').onclick=loadFamily;$('#cloudUpload').onclick=uploadInitial;$('#cloudLater').onclick=()=>{close();status()}}
 async function loadFamily(){try{const row=await readRemote();if(!validPayload(row.payload))throw Error('Los datos familiares no tienen formato válido');if(!confirm('¿Cargar los datos familiares? Sustituirá los datos locales de este dispositivo. Asegúrate de tener copia de seguridad.'))return;saveLocal(row.payload);revision=row.revision;remoteSnapshot=row.payload;dirty=false;conflict=false;activated=true;sessionStorage.setItem(READY,'yes');persistSession();location.reload()}catch(e){alert(e.message)}}
 async function uploadInitial(){if(!confirm('¿Subir los datos de ESTE dispositivo como datos familiares? Se sustituirán los datos actualmente compartidos. Comprueba que este es el dispositivo principal y que tienes una copia de seguridad.'))return;try{let row=await readRemote();revision=row.revision;const payload=localSnapshot();if(!validPayload(payload))throw Error('Datos locales incompletos');await patch(payload,true);activated=true;sessionStorage.setItem(READY,'yes');close();startPoll();status();alert('Datos subidos a la familia. Ya puedes iniciar sesión desde el otro móvil.')}catch(e){alert('No se pudieron subir: '+e.message)}}
-async function patch(payload,explicit=false){if(busy)throw Error('Sincronización ocupada');busy=true;try{await ensureAuth();const r=await request('/rest/v1/mi_menu_family_state?family_id=eq.'+encodeURIComponent(config.family)+'&revision=eq.'+revision,{method:'PATCH',headers:{...headers(),Prefer:'return=representation'},body:JSON.stringify({payload,revision:Number(revision)+1,updated_at:new Date().toISOString()})});if(!Array.isArray(r)||r.length!==1){conflict=true;dirty=true;throw Error('Otro dispositivo cambió los datos. No se han sobrescrito. Abre el panel de nube para resolverlo.')}revision=r[0].revision;remoteSnapshot=payload;dirty=JSON.stringify(localSnapshot())!==JSON.stringify(payload);conflict=false;if(dirty){clearTimeout(timer);timer=setTimeout(push,600)}status()}finally{busy=false}}
+// Three-way merge: preserves independent edits, including products with stable IDs.
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function merge(base,local,remote,path=''){
+ if(same(local,remote))return local===undefined?undefined:structuredClone(local);
+ if(same(local,base))return remote===undefined?undefined:structuredClone(remote);
+ if(same(remote,base))return local===undefined?undefined:structuredClone(local);
+ const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ if(plain(local)&&plain(remote)&&plain(base)){
+  let result={};for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
+   const b=base[k],l=local[k],r=remote[k];
+   // Deletions are meaningful; don't silently resurrect removed slots or products.
+   if(!(k in local)||!(k in remote)){
+    if(!(k in local)&&!(k in remote))continue;
+    if(!(k in local)){if(!(k in base)){result[k]=structuredClone(r);continue}if(same(r,b))continue;throw Error('Cambios simultáneos incompatibles en '+path+'/'+k)}
+    if(!(k in base)){result[k]=structuredClone(l);continue}if(same(l,b))continue;throw Error('Cambios simultáneos incompatibles en '+path+'/'+k)
+   }
+   result[k]=merge(b,l,r,path+'/'+k)
+  }return result
+ }
+ if(Array.isArray(local)&&Array.isArray(remote)&&Array.isArray(base)){
+  const keyed=a=>a.every(x=>plain(x)&&typeof x.id==='string'||plain(x)&&typeof x.id==='number');
+  if(keyed(local)&&keyed(remote)&&keyed(base)){
+   const b=Object.fromEntries(base.map(x=>[String(x.id),x])),l=Object.fromEntries(local.map(x=>[String(x.id),x])),r=Object.fromEntries(remote.map(x=>[String(x.id),x]));
+   const result=[];for(const id of new Set([...Object.keys(b),...Object.keys(l),...Object.keys(r)])){
+    if(!(id in l)||!(id in r)){
+     if(!(id in l)&&!(id in r))continue;
+     if(!(id in l)){if(!(id in b)){result.push(structuredClone(r[id]));continue}if(same(r[id],b[id]))continue;throw Error('Conflicto al eliminar '+id)}
+     if(!(id in b)){result.push(structuredClone(l[id]));continue}if(same(l[id],b[id]))continue;throw Error('Conflicto al eliminar '+id)
+    }
+    result.push(merge(b[id],l[id],r[id],path+'/'+id))
+   }return result
+  }
+ }
+ throw Error('Ambos dispositivos han modificado el mismo dato: '+(path||'raíz'))
+}
+function updateVisible(payload){
+ // Do not interrupt an open recipe or product editor.
+ const modal=document.querySelector('#modal');if(modal?.classList.contains('show'))return false;
+ if(document.querySelector('#cloudDialog'))return false;
+ const main=document.querySelector('#main');const oldY=window.scrollY,oldTop=main?.scrollTop||0;
+ const currentPage=typeof page!=='undefined'?page:null;
+ const currentWeek=typeof week!=='undefined'?week:null;
+ const {customRecipes,...newState}=payload;
+ // Update global lexical state used by the application, not just localStorage.
+ if(typeof state!=='undefined')state=newState;
+ if(typeof RECIPES!=='undefined'&&Array.isArray(customRecipes)){
+  const oldPersonal=RECIPES.filter(r=>r.collection==='personal');
+  const ids=new Set(customRecipes.map(r=>String(r.id)));
+  for(let i=RECIPES.length-1;i>=0;i--)if(RECIPES[i].collection==='personal'&&!ids.has(String(RECIPES[i].id)))RECIPES.splice(i,1);
+  for(const r of customRecipes){let idx=RECIPES.findIndex(x=>String(x.id)===String(r.id));if(idx>=0)Object.assign(RECIPES[idx],r);else RECIPES.push(r)}
+ }
+ try{if(currentPage==='shop'&&typeof window.renderShop==='function')window.renderShop();else if(currentPage==='week'&&typeof window.renderWeek==='function')window.renderWeek();else if(currentPage==='recipes'&&typeof window.renderRecipes==='function')window.renderRecipes();else if(currentPage==='history'&&typeof render==='function')render();}catch(e){console.warn('Mi Menú: actualización visual pendiente',e)}
+ if(main)main.scrollTop=oldTop;
+ requestAnimationFrame(()=>window.scrollTo(0,oldY));
+ return true
+}
+function applyRemote(payload){saveLocal(payload);return updateVisible(payload)}
+async function patch(payload,explicit=false){if(busy)throw Error('Sincronización ocupada');busy=true;try{
+ await ensureAuth();let candidate=payload;
+ for(let attempt=0;attempt<4;attempt++){
+  const r=await request('/rest/v1/mi_menu_family_state?family_id=eq.'+encodeURIComponent(config.family)+'&revision=eq.'+revision,{method:'PATCH',headers:{...headers(),Prefer:'return=representation'},body:JSON.stringify({payload:candidate,revision:Number(revision)+1,updated_at:new Date().toISOString()})});
+  if(Array.isArray(r)&&r.length===1){revision=r[0].revision;remoteSnapshot=candidate;conflict=false;
+   if(same(localSnapshot(),payload)){if(!same(payload,candidate))applyRemote(candidate);dirty=false}
+   else{dirty=!same(localSnapshot(),candidate);if(dirty){clearTimeout(timer);timer=setTimeout(push,600)}}status();return}
+  // Someone wrote first: merge only independent edits and retry against latest revision.
+  const row=await readRemote();
+  try{candidate=merge(remoteSnapshot||row.payload,candidate,row.payload)}catch(e){conflict=true;dirty=true;throw e}
+  revision=row.revision;remoteSnapshot=row.payload;
+ }
+ conflict=true;dirty=true;throw Error('Demasiados cambios simultáneos; no se ha sobrescrito ningún dato')
+}finally{busy=false}}
 async function push(){if(!session||!activated||revision===null||conflict||busy||!dirty)return;try{await patch(localSnapshot())}catch(e){conflict=true;status();console.warn('Mi Menú sync:',e.message);alert('No se han sincronizado los cambios: '+e.message)}}
-async function poll(){if(!session||!activated||revision===null||busy||document.hidden)return;try{let row=await readRemote();if(Number(row.revision)===Number(revision))return;if(dirty){conflict=true;status();return}revision=row.revision;remoteSnapshot=row.payload;conflict=false;const incoming=JSON.stringify(row.payload),current=JSON.stringify(localSnapshot());if(incoming!==current){saveLocal(row.payload);location.reload()}}catch(e){console.warn('Sincronización:',e.message)}}
+async function poll(){if(!session||!activated||revision===null||busy||document.hidden||document.querySelector('#modal')?.classList.contains('show'))return;try{
+ let row=await readRemote();if(Number(row.revision)===Number(revision))return;
+ let local=localSnapshot(),incoming=row.payload;
+ if(dirty){try{let combined=merge(remoteSnapshot||incoming,local,incoming);revision=row.revision;remoteSnapshot=incoming;applyRemote(combined);dirty=!same(combined,incoming);if(dirty){clearTimeout(timer);timer=setTimeout(push,300)}conflict=false;status()}catch(e){conflict=true;status();console.warn('Conflicto:',e.message)}return}
+ if(document.querySelector('#cloudDialog'))return;
+ revision=row.revision;remoteSnapshot=incoming;conflict=false;
+ if(!same(incoming,local))applyRemote(incoming);status()
+}catch(e){console.warn('Sincronización:',e.message)}}
 function startPoll(){clearInterval(interval);interval=setInterval(poll,5000)}
 function logout(){clearInterval(interval);clearTimeout(timer);session=null;activated=false;sessionStorage.removeItem(READY);revision=null;dirty=false;conflict=false;persistSession();close();status()}
 function install(){const header=document.querySelector('.app header')||document.querySelector('header');if(!header)return;const button=document.createElement('button');button.type='button';button.id='cloudSyncButton';button.className='status';button.style.marginLeft='6px';button.onclick=()=>{if(conflict){if(confirm('Hay cambios simultáneos. ¿Descartar los cambios locales y cargar los datos de la familia?'))loadFamily();else open()}else open()};header.append(button);const css=document.createElement('style');css.textContent='.cloud-overlay{position:fixed;inset:0;background:#241b14aa;z-index:1000;display:flex;align-items:center;justify-content:center;padding:12px}.cloud-card{background:#f8f3ea;color:#574335;width:min(540px,100%);max-height:94dvh;overflow:auto;border-radius:16px;padding:20px}.cloud-head{display:flex;justify-content:space-between;align-items:center}.cloud-card label{display:block;font-weight:600;margin:12px 0}.cloud-card input{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #b9aa98;border-radius:8px;background:white;color:#2e241e}.cloud-card button{margin:5px 4px 5px 0}.cloud-note{font-size:13px;color:#776654}.cloud-card hr{border:0;border-top:1px solid #d7c7b6;margin:15px 0}';document.head.append(css);status();if(session&&config.url&&config.key&&config.family){readRemote().then(row=>{revision=row.revision;remoteSnapshot=row.payload;if(activated)startPoll();else showWelcome();status()}).catch(()=>{logout()})}}
