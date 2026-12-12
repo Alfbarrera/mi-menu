@@ -35,7 +35,7 @@ function install(){const main=document.querySelector('#main');if(!main)return;
  const brand=document.querySelector('.brand');if(brand&&!brand.dataset.mmHome){brand.dataset.mmHome='1';brand.title='Volver al inicio';brand.style.cursor='pointer';brand.tabIndex=0;brand.setAttribute('role','button');brand.setAttribute('aria-label','Volver al inicio');brand.addEventListener('click',e=>{if(e.target.closest('button'))return;show()});brand.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show()}})}
  const nav=document.querySelector('#nav');if(nav)nav.addEventListener('click',e=>{if(e.target.closest('[data-p]'))hide()},true);
  // Render is called by existing navigation and by Supabase; do not block it.
- if(typeof render==='function'){originalRender=render;window.render=function(...args){hide();return originalRender(...args)}}
+ if(typeof render==='function'){originalRender=render;window.render=function(...args){const keepHome=active;const result=originalRender(...args);if(keepHome)show();return result}}
  show();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
