@@ -9,20 +9,30 @@ let extras=[];try{extras=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}
 if(!Array.isArray(extras))extras=[];
 const known=new Set(RECIPES.map(r=>r.id));
 function store(){try{localStorage.setItem(KEY,JSON.stringify(extras))}catch(e){alert('No hay espacio para guardar esta receta. Reduce la imagen o exporta tus datos.')}}
-function refresh(){for(const r of extras){if(!known.has(r.id)){RECIPES.push(r);known.add(r.id)}}}
+function refresh(){
+  // Supabase writes newly synchronized personal recipes to localStorage after this
+  // module has initialized. Always re-read that storage before rendering the library.
+  let latest=[];try{latest=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}
+  if(!Array.isArray(latest))return;
+  const byId=new Map(latest.map(r=>[String(r.id),r]));
+  // Preserve the original nutritional recipes, and reconcile only personal ones.
+  for(let i=RECIPES.length-1;i>=0;i--){const r=RECIPES[i];if(r.collection==='personal'&&!byId.has(String(r.id))){RECIPES.splice(i,1);known.delete(r.id)}}
+  for(const r of latest){const index=RECIPES.findIndex(x=>String(x.id)===String(r.id));if(index<0){RECIPES.push(r);known.add(r.id)}else if(RECIPES[index].collection==='personal'){Object.assign(RECIPES[index],r)}}
+  extras=latest;
+ }
 refresh();
 const baseRenderRecipes=renderRecipes,basePicker=picker,baseGenerate=generate,baseSettings=settings,baseApplySettings=applySettings,baseRenderWeek=renderWeek,baseBackup=backup,baseRestoreFile=restoreFile;
 const pickCollection=r=>r.collection||'nutricional';
 let libraryCollection='nutricional';
 function collectionForWeek(){return w().collection||'nutricional'}
 function allowed(r){let col=collectionForWeek();return col==='todas'||pickCollection(r)===col}
-function withFilteredRecipes(fn){const hidden=[];for(let i=RECIPES.length-1;i>=0;i--)if(!allowed(RECIPES[i]))hidden.push([i,RECIPES.splice(i,1)[0]]);try{return fn()}finally{hidden.sort((a,b)=>a[0]-b[0]).forEach(([i,r])=>RECIPES.splice(i,0,r))}}
+function withFilteredRecipes(fn){refresh();const hidden=[];for(let i=RECIPES.length-1;i>=0;i--)if(!allowed(RECIPES[i]))hidden.push([i,RECIPES.splice(i,1)[0]]);try{return fn()}finally{hidden.sort((a,b)=>a[0]-b[0]).forEach(([i,r])=>RECIPES.splice(i,0,r))}}
 // Selection and automatic generation respect collection, including favorites and exclusions.
 window.picker=function(){return withFilteredRecipes(()=>basePicker())};
 window.generate=function(){return withFilteredRecipes(()=>baseGenerate())};
 // Library: preserve existing filters and editing, but offer collection tabs and new recipe actions.
 window.renderRecipes=function(){
- const hidden=[];if(libraryCollection!=='todas')for(let i=RECIPES.length-1;i>=0;i--)if(pickCollection(RECIPES[i])!==libraryCollection)hidden.push([i,RECIPES.splice(i,1)[0]]);
+ refresh();const hidden=[];if(libraryCollection!=='todas')for(let i=RECIPES.length-1;i>=0;i--)if(pickCollection(RECIPES[i])!==libraryCollection)hidden.push([i,RECIPES.splice(i,1)[0]]);
  try{baseRenderRecipes()}finally{hidden.sort((a,b)=>a[0]-b[0]).forEach(([i,r])=>RECIPES.splice(i,0,r))}
  const content=document.querySelector('#main');if(!content)return;
  const bar=document.createElement('div');bar.className='v9bar';bar.innerHTML=`<div class="v9tabs">${[['nutricional','🥗 Plan nutricional'],['personal','👨‍🍳 Mis recetas'],['todas','🍽️ Todas']].map(([k,v])=>`<button type="button" class="btn ${libraryCollection===k?'active':''}" data-collection="${k}">${v}</button>`).join('')}</div><button class="btn mainbtn" type="button" id="v9add">＋ Añadir receta</button>`;
@@ -46,8 +56,8 @@ function enhanceWeek(){const root=document.querySelector('#main');if(!root)retur
  select.addEventListener('change',()=>{let n=Number(select.value);if(!Number.isInteger(n)||n<1||n>16)return;s.people=n;s.peopleOverride=true;save();render()});
  wrap.append(control);
  });}
-window.renderWeek=function(){baseRenderWeek();enhanceWeek()};
-function showAdd(){
+window.renderWeek=function(){refresh();baseRenderWeek();enhanceWeek()};
+function showAdd(){refresh();
  const dialog=document.querySelector('#dialog');if(!dialog)return;
  document.querySelector('#modal').classList.add('show');
  dialog.innerHTML=`<h2>➕ Añadir a Mis recetas</h2><p>Importa desde una web compatible, introduce una receta o duplica una existente.</p><div class="v9tabs"><button class="btn" type="button" id="v9urltab">🔗 Enlace</button><button class="btn" type="button" id="v9manualtab">✏️ Manual</button><button class="btn" type="button" id="v9copytab">📋 Duplicar</button></div><div id="v9form"></div><button class="btn" type="button" id="v9close">Cerrar</button>`;
