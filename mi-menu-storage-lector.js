@@ -7,8 +7,28 @@ const settings=()=>{try{return JSON.parse(localStorage.getItem(CFG)||'{}')}catch
 const session=()=>{try{return JSON.parse(sessionStorage.getItem(SES)||localStorage.getItem('mimenu-family-session-persistent-v1')||'null')}catch{return null}};
 function auth(){const c=settings(),s=session();if(!c.url||!c.key||!s?.access_token)throw Error('No encuentro la sesión familiar. Abre Mi Menú con Familia conectada.');return {base:String(c.url).replace(/\/$/,''),key:c.key,token:s.access_token}}
 function status(t){$('#mmP2Status').textContent=t}
-async function signed(path){const a=auth(),encoded=path.split('/').map(encodeURIComponent).join('/');const r=await fetch(a.base+'/storage/v1/object/sign/'+BUCKET+'/'+encoded,{method:'POST',headers:{apikey:a.key,Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:120}),cache:'no-store'});if(!r.ok)throw Error('Firma de URL HTTP '+r.status+': '+(await r.text()).slice(0,250));const j=await r.json();if(!j.signedURL)throw Error('Supabase no devolvió una URL firmada');return new URL(j.signedURL,a.base+'/storage/v1/').href}
-async function check(item){const url=await signed(item.path),r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Descarga HTTP '+r.status);const blob=await r.blob();if(blob.size!==item.bytes)throw Error('Tamaño distinto: '+blob.size+' frente a '+item.bytes);const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());const jpg=bytes[0]===255&&bytes[1]===216;const png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71;const webp=String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';if(!jpg&&!png&&!webp)throw Error('El archivo no tiene una cabecera de imagen reconocida');checked.set(item.sourceId,{sourceId:item.sourceId,recipeId:item.recipeId,path:item.path,bytes:blob.size});return blob}
+async function check(item){
+  // Use the authenticated download endpoint, already verified in phase 1.
+  // No signed URL or relative URL reconstruction is needed.
+  const a=auth();
+  const encoded=item.path.split('/').map(encodeURIComponent).join('/');
+  let response;
+  try{
+    response=await fetch(a.base+'/storage/v1/object/authenticated/'+BUCKET+'/'+encoded,{
+      method:'GET',cache:'no-store',headers:{apikey:a.key,Authorization:'Bearer '+a.token}
+    });
+  }catch(e){throw Error('No se pudo conectar con Storage: '+e.message)}
+  if(!response.ok)throw Error('Descarga privada HTTP '+response.status+': '+(await response.text()).slice(0,200));
+  const blob=await response.blob();
+  if(blob.size!==item.bytes)throw Error('Tamaño distinto: '+blob.size+' frente a '+item.bytes);
+  const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  const jpg=bytes[0]===255&&bytes[1]===216;
+  const png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71;
+  const webp=String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+  if(!jpg&&!png&&!webp)throw Error('La cabecera del archivo no corresponde a una imagen');
+  checked.set(item.sourceId,{sourceId:item.sourceId,recipeId:item.recipeId,path:item.path,bytes:blob.size});
+  return blob
+}
 function download(value,name){const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 function open(){if($('#mmP2'))return;const overlay=document.createElement('div');overlay.id='mmP2';overlay.innerHTML=`<section class="mmP2card"><h2>Fotografías privadas · Fase 2</h2><p>Comprobaremos que Mi Menú puede leer las imágenes de Storage sin hacerlas públicas. <strong>No cambiaremos todavía las recetas ni sus fotografías locales.</strong></p><label>Manifiesto de fotografías<input id="mmP2File" type="file" accept=".json,application/json"></label><p id="mmP2Count"></p><button id="mmP2One" type="button" disabled>Verificar y mostrar una foto</button><button id="mmP2All" type="button" disabled>Verificar las 177 fotos</button><button id="mmP2Export" type="button" disabled>Exportar referencias verificadas</button><button id="mmP2Close" type="button">Cerrar</button><div id="mmP2Preview"></div><pre id="mmP2Status" role="status">Esperando manifiesto. No se ha modificado ningún dato.</pre></section>`;document.body.append(overlay);const css=document.createElement('style');css.textContent='#mmP2{position:fixed;inset:0;background:#201b18bb;z-index:9999;display:flex;justify-content:center;align-items:center;padding:12px}.mmP2card{background:#f6f0e7;color:#302a24;border-radius:16px;padding:20px;width:min(670px,100%);max-height:94dvh;overflow:auto;font:15px system-ui}.mmP2card label{display:block;margin:12px 0}.mmP2card input{display:block;margin-top:8px;max-width:100%}.mmP2card button{background:#59715f;color:white;border:0;border-radius:8px;padding:10px;margin:5px 4px 5px 0;cursor:pointer}.mmP2card button:disabled{opacity:.45}.mmP2card pre{white-space:pre-wrap;background:#fffaf3;padding:12px;border-radius:9px}.mmP2card img{display:block;max-width:min(100%,400px);max-height:260px;object-fit:contain;margin:12px auto}';document.head.append(css);
 $('#mmP2Close').onclick=()=>{if(busy)return alert('Espera a que termine la comprobación');overlay.remove()};
