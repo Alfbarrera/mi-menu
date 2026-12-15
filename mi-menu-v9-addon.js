@@ -57,6 +57,37 @@ function enhanceWeek(){const root=document.querySelector('#main');if(!root)retur
  wrap.append(control);
  });}
 window.renderWeek=function(){refresh();baseRenderWeek();enhanceWeek()};
+
+// Edit and delete personal recipes from the ordinary recipe detail.
+const baseDetail=window.detail;
+function personalById(id){refresh();return extras.find(r=>String(r.id)===String(id))}
+function personalDetail(id,from=false,editing=false){
+ const r=personalById(id);if(!r)return baseDetail(id,from,editing);
+ const custom=state.custom[id]||{},slotValue=target&&slot(target.i,target.m);
+ const title=editing?`<label class="field">Título<input id="v9editname" maxlength="180" value="${escapeHTML(r.name)}"></label>`:`<h2>${escapeHTML(r.name)}</h2>`;
+ const category=editing?`<label class="field">Categoría<select id="v9editcat"><option value="">Sin clasificar</option>${CATS.map(x=>`<option value="${x}" ${r.category===x?'selected':''}>${LABEL[x]}</option>`).join('')}</select></label>`:`<p class="muted">${r.category&&LABEL[r.category]?LABEL[r.category]:'Sin clasificar'}${r.subcategory?' · '+(r.subcategory==='dulce'?'Dulce':'Salado'):''}</p>`;
+ const subtype=editing?`<label class="field">Tipo<select id="v9editsub"><option value="">Sin especificar</option><option value="dulce" ${r.subcategory==='dulce'?'selected':''}>Dulce</option><option value="salado" ${r.subcategory==='salado'?'selected':''}>Salado</option></select></label>`:'';
+ modal(`<div class="row between"><div>${title}${category}</div><button class="btn" type="button" onclick="${from?'picker()':'dismissDialog()'}">Volver</button></div><img src="${escapeHTML(r.image||'recipe-placeholder.svg')}" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px">${subtype}<div class="row" style="margin-top:9px"><button class="btn" onclick="toggle('fav',${id});detail(${id},${from},${editing})">${state.fav.includes(id)?'♥ Favorita':'♡ Favorita'}</button><button class="btn" onclick="toggle('excluded',${id});detail(${id},${from},${editing})">${state.excluded.includes(id)?'Recuperar':'🚫 No incluir'}</button></div><label class="field">Ingredientes, uno por línea<input type="hidden" id="rid" value="${id}"><textarea id="ings" ${editing?'':'readonly'}>${escapeHTML((custom.ingredients||r.ingredients||[]).join('\n'))}</textarea></label><label class="field">Elaboración / notas<textarea id="steps" ${editing?'':'readonly'}>${escapeHTML(custom.steps??r.steps??'')}</textarea></label>${slotValue&&String(slotValue.id)===String(id)?`<label class="field">Comensales de este plato<input type="number" id="slotpeople" min="1" max="30" value="${slotValue.people||w().people}"></label>`:''}${editing?`<div class="row"><button class="btn mainbtn" onclick="savePersonalDetail(${id},${from})">💾 Guardar</button><button class="btn" onclick="cancelEdit(${id},${from})">Cancelar edición</button></div>`:`<div class="row"><button class="btn mainbtn" onclick="detail(${id},${from},true)">✏️ Editar</button><button class="btn danger" onclick="deletePersonalRecipe(${id})">🗑 Eliminar receta</button>${from?`<button class="btn" onclick="assign(${id})">Elegir plato</button>`:''}</div>`}`)
+}
+window.detail=function(id,from=false,editing=false){return personalById(id)?personalDetail(id,from,editing):baseDetail(id,from,editing)};
+window.savePersonalDetail=function(id,from=false){
+ const r=personalById(id);if(!r)return;
+ const name=document.querySelector('#v9editname')?.value.trim(),category=document.querySelector('#v9editcat')?.value||'',subcategory=document.querySelector('#v9editsub')?.value||'';
+ const ingredients=document.querySelector('#ings').value.split('\n').map(x=>x.trim()).filter(Boolean),steps=document.querySelector('#steps').value.trim();
+ if(!name)return alert('El título no puede quedar vacío');if(!CATS.includes(category)&&category!=='')return alert('Categoría no válida');if(!['','dulce','salado'].includes(subcategory))return alert('Tipo no válido');
+ if(document.querySelector('#slotpeople')){const n=Number(document.querySelector('#slotpeople').value);if(!Number.isInteger(n)||n<1||n>30)return alert('Comensales no válidos');const current=slot(target.i,target.m);if(current){current.people=n;current.peopleOverride=true}}
+ r.name=name;r.category=category||'sin clasificar';r.subcategory=subcategory;r.ingredients=ingredients;r.steps=steps;delete state.custom[id];
+ store();refresh();save();if(from)picker();else{dismissDialog();window.renderRecipes()}
+};
+window.deletePersonalRecipe=function(id){
+ const r=personalById(id);if(!r)return alert('La receta ya no existe');
+ if(!confirm(`¿Eliminar definitivamente "${r.name}" de Mis recetas? También se quitará de las semanas donde esté planificada.`))return;
+ extras=extras.filter(x=>String(x.id)!==String(id));
+ for(const weekData of Object.values(state.weeks||{}))for(const [slotKey,value] of Object.entries(weekData.slots||{}))if(String(value?.id)===String(id))delete weekData.slots[slotKey];
+ state.fav=(state.fav||[]).filter(x=>String(x)!==String(id));state.excluded=(state.excluded||[]).filter(x=>String(x)!==String(id));delete state.custom[id];
+ store();refresh();save();dismissDialog();libraryCollection='personal';window.renderRecipes();alert('Receta eliminada de Mis recetas')
+};
+
 function showAdd(){refresh();
  const dialog=document.querySelector('#dialog');if(!dialog)return;
  document.querySelector('#modal').classList.add('show');
