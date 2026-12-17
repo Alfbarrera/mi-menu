@@ -98,7 +98,41 @@ function showAdd(){refresh();
 function showURL(){const host=document.querySelector('#v9form');const configured=localStorage.getItem('mimenu-import-service')||'';host.innerHTML=`<label class="field">Dirección del servicio de importación (se configura una sola vez)<input id="v9service" type="url" placeholder="https://mi-menu-importador.tucuenta.workers.dev" value="${escapeHTML(configured)}"></label><label class="field">Enlace de la receta<input id="v9url" type="url" placeholder="https://ejemplo.com/receta"></label><button type="button" class="btn mainbtn" id="v9import">Importar desde enlace</button><div class="notice" id="v9notice">Para importar webs que bloquean el navegador, usa el servicio Cloudflare Worker incluido en el paquete. No necesitas Supabase.</div>`;host.querySelector('#v9import').onclick=importURL}
 function normalizeRecipeObject(o){if(Array.isArray(o))o=o.find(x=>o&&(/Recipe$/.test(String(o['@type']))||String(o['@type']).includes('Recipe')))||o[0];if(!o||typeof o!=='object')return null;let type=o['@type'];if(!(Array.isArray(type)?type.includes('Recipe'):String(type||'').includes('Recipe')))return null;let steps=o.recipeInstructions||[];if(typeof steps==='string')steps=[steps];const name=o.name||'';const ingredients=Array.isArray(o.recipeIngredient)?o.recipeIngredient:[];const image=typeof o.image==='string'?o.image:Array.isArray(o.image)?(typeof o.image[0]==='string'?o.image[0]:o.image[0]?.url):o.image?.url;let yieldText=String(Array.isArray(o.recipeYield)?o.recipeYield[0]??'':o.recipeYield??'');let servings=Number((yieldText.match(/\d+/)||[])[0]);return {name:String(name),ingredients:ingredients.map(String),steps:steps.map(x=>typeof x==='string'?x:x.text||'').filter(Boolean).join('\n'),imageUrl:image||'',servings:Number.isFinite(servings)&&servings>0?servings:null}}
 function findRecipe(data){if(!data)return null;if(Array.isArray(data)){for(const x of data){let r=findRecipe(x);if(r)return r}return null}let r=normalizeRecipeObject(data);if(r)return r;if(data['@graph'])return findRecipe(data['@graph']);return null}
-async function importURL(){const url=document.querySelector('#v9url')?.value.trim(),service=document.querySelector('#v9service')?.value.trim(),notice=document.querySelector('#v9notice');try{const target=new URL(url),endpoint=new URL(service);if(target.protocol!=='https:'||endpoint.protocol!=='https:')throw Error('Ambas direcciones deben empezar por https://');if(!endpoint.hostname.endsWith('.workers.dev'))throw Error('Indica la dirección workers.dev de tu servicio Cloudflare');localStorage.setItem('mimenu-import-service',endpoint.origin);notice.textContent='Consultando la página desde el importador…';const response=await fetch(endpoint.origin+'/import?url='+encodeURIComponent(target.href));const data=await response.json();if(!response.ok||!data.recipe)throw Error(data.error||'No se pudo extraer la receta');const recipe=data.recipe;if(!recipe.name)throw Error('La página no contiene título');if(recipe.sourceType==='social-partial'){showAssisted(recipe.caption||'',url,recipe);return}if(!Array.isArray(recipe.ingredients)||!recipe.ingredients.length)throw Error('No se han identificado ingredientes');editForm({...recipe,servings:recipe.servings??null,source:url});if(!recipe.servings){let form=document.querySelector('#v9form');let warn=document.createElement('div');warn.className='notice';warn.textContent='No se ha podido confirmar el número de raciones. Revisa el valor antes de guardar.';form.prepend(warn)}}catch(e){notice.textContent='No se ha podido importar: '+e.message+'. Comprueba la configuración del servicio. También puedes crear la receta manualmente.'}}
+// Clean invisible characters introduced by mobile copy/paste, without changing the actual URL.
+function cleanImportAddress(value){return String(value??'').replace(/[\u200B-\u200D\uFEFF\u2060]/g,'').trim()}
+function checkedImportURL(value,label){
+ const cleaned=cleanImportAddress(value);
+ if(!cleaned)throw Error('Falta '+label+'. Comprueba el campo correspondiente');
+ let parsed;
+ try{parsed=new URL(cleaned)}catch{throw Error('La '+label+' no es una URL válida. Revisa que empiece por https:// y no tenga espacios dentro')}
+ if(parsed.protocol!=='https:')throw Error('La '+label+' debe empezar por https://');
+ return parsed;
+}
+async function importURL(){
+ const notice=document.querySelector('#v9notice');
+ const urlField=document.querySelector('#v9url'),serviceField=document.querySelector('#v9service');
+ try{
+  const target=checkedImportURL(urlField?.value,'dirección de la receta');
+  const endpoint=checkedImportURL(serviceField?.value,'dirección del servicio de importación');
+  if(!endpoint.hostname.endsWith('.workers.dev'))throw Error('Indica la dirección workers.dev de tu servicio Cloudflare');
+  localStorage.setItem('mimenu-import-service',endpoint.origin);
+  notice.textContent='Consultando la página desde el importador…';
+  const requestURL=endpoint.origin+'/import?url='+encodeURIComponent(target.href);
+  let response;
+  try{response=await fetch(requestURL)}catch(e){throw Error('No se pudo conectar con Cloudflare: '+(e?.message||e))}
+  let data;
+  try{data=await response.json()}catch{throw Error('Cloudflare no devolvió una respuesta JSON válida (HTTP '+response.status+')')}
+  if(!response.ok||!data.recipe)throw Error(data.error||'No se pudo extraer la receta (HTTP '+response.status+')');
+  const recipe=data.recipe;
+  if(!recipe.name)throw Error('La página no contiene título');
+  if(recipe.sourceType==='social-partial'){showAssisted(recipe.caption||'',target.href,recipe);return}
+  if(!Array.isArray(recipe.ingredients)||!recipe.ingredients.length)throw Error('No se han identificado ingredientes');
+  editForm({...recipe,servings:recipe.servings??null,source:target.href});
+  if(!recipe.servings){const form=document.querySelector('#v9form');const warn=document.createElement('div');warn.className='notice';warn.textContent='No se ha podido confirmar el número de raciones. Revisa el valor antes de guardar.';form.prepend(warn)}
+ }catch(e){
+  if(notice)notice.textContent='No se ha podido importar: '+(e?.message||String(e))+'. Puedes corregir el campo indicado y volver a intentarlo.';
+ }
+}
 function parseAssisted(text){
  const lines=String(text||'').replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean);
  let mode='',ing=[],steps=[],other=[];
