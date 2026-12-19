@@ -1,42 +1,12 @@
-/* Mi Menu: retirada de revision temporal y mejora del editor personal.
-   Sustituye el anterior mi-menu-revision.js; cargar despues de los complementos. */
+/* Mi Menu: cierre seguro del editor y retirada del selector antiguo ya convertido. */
 (()=>{'use strict';
-const originalDetail=window.detail;
-const originalDismiss=window.dismissDialog;
+const originalDetail=window.detail, originalDismiss=window.dismissDialog;
 if(typeof originalDetail!=='function'||typeof originalDismiss!=='function')return;
-let editSnapshot=null;
-function currentForm(){
- const ing=document.querySelector('#ings');
- if(!ing||ing.readOnly||!document.querySelector('#v9editname'))return null;
- const value=id=>document.querySelector(id)?.value??'';
- return JSON.stringify({name:value('#v9editname'),cat:value('#v9editcat'),sub:value('#v9editsub'),ings:value('#ings'),steps:value('#steps'),servings:value('#v9editservings'),basis:value('#v9editbasis'),people:value('#slotpeople')});
-}
-function simplifyPersonalEditor(){
- const basis=document.querySelector('#v9editbasis');
- if(!basis)return;
- // Keep the select in the DOM: the existing save handler reads it.
- // Only hide it for recipes already converted to original quantities.
- if(basis.value==='original'){
-   basis.value='original';
-   const label=basis.closest('label');
-   if(label)label.style.display='none';
- }
-}
-window.detail=function(...args){
- editSnapshot=null;
- const result=originalDetail.apply(this,args);
- simplifyPersonalEditor();
- editSnapshot=currentForm();
- return result;
-};
-window.dismissDialog=function(...args){
- const now=currentForm();
- if(now!==null&&editSnapshot!==null&&now===editSnapshot){
-   const ing=document.querySelector('#ings');
-   // Bypass the old unconditional "unsaved changes" check only when nothing changed.
-   ing.readOnly=true;
-   try{return originalDismiss.apply(this,args)}finally{ing.readOnly=false;editSnapshot=null}
- }
- return originalDismiss.apply(this,args);
-};
+let snapshot=null;
+const field=id=>document.querySelector(id)?.value??'';
+function current(){const ing=document.querySelector('#ings');if(!ing||ing.readOnly||!document.querySelector('#v9editname'))return null;return JSON.stringify(['#v9editname','#v9editcat','#v9editsub','#ings','#steps','#v9editservings','#v9editbasis','#slotpeople'].map(field))}
+window.detail=function(...args){snapshot=null;const result=originalDetail.apply(this,args);const basis=document.querySelector('#v9editbasis');if(basis?.value==='original'){const label=basis.closest('label');if(label)label.style.display='none'}snapshot=current();return result};
+function closeWithoutSaving(){const modal=document.querySelector('#modal');if(modal)modal.classList.remove('show');snapshot=null}
+function choiceDialog(){if(document.querySelector('#mm-save-choice'))return;const overlay=document.createElement('div');overlay.id='mm-save-choice';overlay.innerHTML='<div role="dialog" aria-modal="true" aria-labelledby="mm-choice-title"><h2 id="mm-choice-title">Cambios sin guardar</h2><p>Has modificado la receta. ¿Qué quieres hacer?</p><div class="mm-choice-buttons"><button type="button" data-action="save">Guardar cambios</button><button type="button" data-action="discard">Descartar cambios</button><button type="button" data-action="cancel">Seguir editando</button></div></div>';const style=document.createElement('style');style.textContent='#mm-save-choice{position:fixed;inset:0;background:#0009;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px}#mm-save-choice>div{background:#fffaf2;color:#382b20;padding:22px;border-radius:14px;width:min(440px,100%);box-sizing:border-box}#mm-save-choice h2{font-size:20px;margin:0 0 10px}#mm-save-choice .mm-choice-buttons{display:flex;gap:8px;flex-wrap:wrap}#mm-save-choice button{border:1px solid #a28d77;background:#eee2d2;color:#382b20;border-radius:8px;padding:10px;cursor:pointer}#mm-save-choice button:focus-visible{outline:3px solid #287bd0}#mm-save-choice [data-action=save]{background:#41694c;color:white}@media(prefers-color-scheme:dark){#mm-save-choice>div{background:#302820;color:#fff5e7}#mm-save-choice button{background:#4b3d30;color:#fff5e7}}';overlay.append(style);document.body.append(overlay);const cancel=()=>overlay.remove();overlay.querySelector('[data-action=cancel]').onclick=cancel;overlay.querySelector('[data-action=discard]').onclick=()=>{cancel();closeWithoutSaving()};overlay.querySelector('[data-action=save]').onclick=()=>{const id=Number(field('#rid'));if(!Number.isFinite(id)||typeof window.savePersonalDetail!=='function')return alert('No se ha encontrado la función de guardado. Sigue editando y utiliza el botón Guardar de la receta.');cancel();window.savePersonalDetail(id,false)};overlay.querySelector('[data-action=save]').focus()}
+window.dismissDialog=function(...args){const now=current();if(now!==null){if(snapshot!==null&&now===snapshot){closeWithoutSaving();return}choiceDialog();return}snapshot=null;return originalDismiss.apply(this,args)};
 })();
