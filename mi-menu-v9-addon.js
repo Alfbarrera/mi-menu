@@ -159,7 +159,7 @@ function editForm(data={}){const host=document.querySelector('#v9form');if(!host
  if(RECIPES.some(r=>r.name.toLocaleLowerCase('es-ES')===name.toLocaleLowerCase('es-ES'))&&!confirm('Ya existe una receta con ese nombre. ¿Guardar otra versión?'))return;
  const id=Date.now()+Math.floor(Math.random()*10000);const file=form.querySelector('#v9photo').files[0];let storagePath;
  try{storagePath=await uploadPhoto(file,file?null:data.imageUrl,id)}catch(err){alert('No se ha guardado la receta: '+err.message+'. Puedes seleccionar una fotografía local o quitarla.');return}
- const recipe={id,name,category:cat,collection:'personal',image:'',imageUrl:'',photo:'',ingredients:servings===null?ingredients:scaleLines(ingredients,servings),steps,source:data.source||'',servingsOriginal:servings};
+ const recipe={id,name,category:cat,collection:'personal',image:'',imageUrl:'',photo:'',ingredients,steps,source:data.source||'',servingsOriginal:servings,quantityBasis:'original'};
  if(storagePath){recipe.storagePath=storagePath;recipe.storageBucket='mi-menu-fotos'}
  extras.push(recipe);store();refresh();document.querySelector('#modal').classList.remove('show');libraryCollection='personal';page='recipes';filter='all';search='';render();alert('Receta guardada en Mis recetas')};
 }
