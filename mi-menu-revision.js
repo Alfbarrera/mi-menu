@@ -1,36 +1,42 @@
-/* Mi Menu: revision en lote de raciones originales. No cambia ingredientes. */
+/* Mi Menu: retirada de revision temporal y mejora del editor personal.
+   Sustituye el anterior mi-menu-revision.js; cargar despues de los complementos. */
 (()=>{'use strict';
-const KEY='mimenu-v9-recetas',ID='mm-batch-review';
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function stored(){try{const a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a:null}catch{return null}}
-function legacy(){const arr=stored();return arr===null?null:arr.filter(r=>r&&r.collection==='personal'&&r.quantityBasis!=='original')}
-function filename(){const d=new Date();return 'mi-menu-recetas-antes-revision-'+d.toISOString().slice(0,10)+'.json'}
-function backup(data){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename();document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
-function launch(){document.getElementById(ID)?.remove();const initial=legacy();if(!initial)return alert('No se pueden leer las recetas personales guardadas. No se ha modificado nada.');
-const drafts=new Map();for(const r of initial)drafts.set(String(r.id),{selected:false,servings:4});
-const root=document.createElement('div');root.id=ID;root.innerHTML=`<section class="mmr-dialog" role="dialog" aria-modal="true" aria-labelledby="mmr-title"><header><h2 id="mmr-title">Revisar raciones en bloque</h2><button type="button" id="mmr-close">Cerrar</button></header><p>Solo aparecen recetas marcadas como <b>«Por persona» o sin clasificar</b>. La propuesta inicial es <b>4 raciones</b>, pero puedes cambiar cada una.</p><div class="mmr-summary" id="mmr-summary" aria-live="polite"></div><div class="mmr-toolbar"><label>Buscar receta<input id="mmr-search" type="search" placeholder="Nombre de la receta"></label><button type="button" id="mmr-select-all">Seleccionar visibles</button><button type="button" id="mmr-clear">Desmarcar todas</button></div><div id="mmr-rows"></div><div class="mmr-bottom"><p><strong>Atención:</strong> esta herramienta NO modifica las cantidades de los ingredientes. Si una receta antigua contiene cantidades divididas por persona, no la selecciones hasta corregirlas.</p><button type="button" id="mmr-preview">Revisar cambios seleccionados</button></div></section>`;document.body.append(root);
-const $=s=>root.querySelector(s),close=()=>root.remove();$('#mmr-close').addEventListener('click',close);root.addEventListener('click',e=>{if(e.target===root)close()});root.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
-function current(){return legacy()||[]}
-function selected(){return [...drafts.entries()].filter(([,v])=>v.selected)}
-function summary(){const all=current();$('#mmr-summary').textContent=`${all.length} recetas antiguas · ${selected().length} seleccionadas para actualizar`}
-function rows(){const all=current(),search=$('#mmr-search').value.toLocaleLowerCase('es').trim(),view=all.filter(r=>String(r.name||'').toLocaleLowerCase('es').includes(search));const holder=$('#mmr-rows');holder.replaceChildren();if(!view.length){holder.textContent='No hay recetas con este filtro.';summary();return}
-for(const r of view){const id=String(r.id),d=drafts.get(id);if(!d)continue;const article=document.createElement('article');article.className='mmr-row';const image=r.image||r.imageUrl||r.photo||'recipe-placeholder.svg';article.innerHTML=`<img alt="" loading="lazy"><div class="mmr-info"><b>${esc(r.name||'Receta sin nombre')}</b><small>Raciones guardadas: ${Number(r.servingsOriginal)>0?esc(r.servingsOriginal):'Sin especificar'}</small><small>Ingredientes: ${Array.isArray(r.ingredients)?r.ingredients.length:0} líneas</small></div><label class="mmr-check"><input type="checkbox" ${d.selected?'checked':''}> Incluir</label><label class="mmr-number">Comensales<input type="number" min="1" max="50" step="1" value="${d.servings}"></label>`;
-const img=article.querySelector('img');img.src=image;img.addEventListener('error',()=>{if(!img.src.endsWith('/recipe-placeholder.svg'))img.src='recipe-placeholder.svg'});
-article.querySelector('input[type=checkbox]').addEventListener('change',e=>{d.selected=e.target.checked;summary()});article.querySelector('input[type=number]').addEventListener('input',e=>{const n=Number(e.target.value);d.servings=Number.isInteger(n)&&n>=1&&n<=50?n:null});holder.append(article)}summary()}
-$('#mmr-search').addEventListener('input',rows);$('#mmr-select-all').addEventListener('click',()=>{const query=$('#mmr-search').value.toLocaleLowerCase('es').trim();for(const r of current())if(String(r.name||'').toLocaleLowerCase('es').includes(query))drafts.get(String(r.id)).selected=true;rows()});$('#mmr-clear').addEventListener('click',()=>{for(const d of drafts.values())d.selected=false;rows()});
-$('#mmr-preview').addEventListener('click',()=>{const chosen=selected();if(!chosen.length)return alert('Selecciona primero alguna receta.');if(chosen.some(([,d])=>!Number.isInteger(d.servings)||d.servings<1||d.servings>50))return alert('Todas las recetas seleccionadas deben tener entre 1 y 50 comensales.');
-const latest=stored();if(!latest)return alert('No se pueden leer las recetas. No se ha modificado nada.');const byId=new Map(latest.map(r=>[String(r.id),r]));if(chosen.some(([id])=>!byId.has(id)||byId.get(id).quantityBasis==='original'))return alert('La biblioteca ha cambiado. Cierra y vuelve a abrir la revisión.');
-const preview=chosen.slice(0,12).map(([id,d])=>`${byId.get(id).name}: ${byId.get(id).servingsOriginal??'sin especificar'} -> ${d.servings} raciones`).join('\n');const more=chosen.length>12?`\n... y ${chosen.length-12} más`:'';
-if(!confirm(`Vas a cambiar ${chosen.length} recetas a «Receta completa», sin alterar ingredientes:\n\n${preview}${more}\n\n¿Continuar y descargar primero una copia de seguridad?`))return;
-try{backup(latest)}catch{return alert('No se pudo preparar la copia de seguridad. No se ha modificado nada.')}
-if(!confirm('Comprueba que tu navegador ha descargado la copia JSON. ¿Confirmas ahora la actualización de las recetas seleccionadas?'))return;
-const fresh=stored();if(!fresh)return alert('No se pudieron leer los datos actuales. No se ha modificado nada.');const freshMap=new Map(fresh.map(r=>[String(r.id),r]));if(chosen.some(([id])=>!freshMap.has(id)||freshMap.get(id).quantityBasis==='original'))return alert('Las recetas cambiaron durante la revisión. No se ha modificado nada.');
-for(const [id,d] of chosen){const r=freshMap.get(id);r.servingsOriginal=d.servings;r.quantityBasis='original'}
-try{localStorage.setItem(KEY,JSON.stringify(fresh))}catch{return alert('No se pudo guardar. Conserva la copia JSON.')}
-try{if(typeof RECIPES!=='undefined')for(const [id,d] of chosen){const r=RECIPES.find(x=>String(x.id)===id&&x.collection==='personal');if(r){r.servingsOriginal=d.servings;r.quantityBasis='original'}}}catch{}
-close();if(typeof window.renderRecipes==='function')window.renderRecipes();alert(`${chosen.length} recetas actualizadas en este navegador. Comprueba la sincronización familiar antes de usar otro dispositivo.`)
-});rows();$('#mmr-close').focus()}
-function addButton(){if(typeof page!=='undefined'&&page!=='recipes')return;const main=document.querySelector('#main');if(!main||main.querySelector('#mmr-launch'))return;const b=document.createElement('button');b.id='mmr-launch';b.type='button';b.className='btn';b.textContent='🔎 Revisar recetas';b.addEventListener('click',launch);(main.querySelector('.v9bar')||main).prepend(b)}
-const style=document.createElement('style');style.textContent=`#${ID}{position:fixed;inset:0;background:#0009;z-index:99999;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:12px}#${ID} .mmr-dialog{width:min(850px,100%);max-height:95vh;overflow:auto;box-sizing:border-box;padding:16px;border-radius:14px;background:#fffaf3;color:#35291e}#${ID} header{display:flex;justify-content:space-between;gap:10px;align-items:center}#${ID} h2{font-size:21px;margin:0}#${ID} button{padding:9px;border:1px solid #a18c75;border-radius:8px;background:#e9dfd0;color:#2e241c;cursor:pointer}#${ID} button:focus-visible,#mmr-launch:focus-visible{outline:3px solid #2675c2;outline-offset:2px}#${ID} .mmr-summary{padding:10px;background:#e4efdf;border-radius:8px;font-weight:700}#${ID} .mmr-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0}#${ID} .mmr-toolbar label{flex:1;min-width:150px}#${ID} input[type=search],#${ID} input[type=number]{box-sizing:border-box;padding:9px;border:1px solid #aa9886;border-radius:8px;background:#fff;color:#2e241c}#${ID} input[type=search]{width:100%;display:block}#${ID} .mmr-row{display:flex;gap:10px;align-items:center;border-bottom:1px solid #ddcfc0;padding:9px 0;flex-wrap:wrap}#${ID} .mmr-row img{width:65px;height:65px;object-fit:cover;border-radius:8px;background:#e8dfd5}#${ID} .mmr-info{flex:1;min-width:125px;overflow-wrap:anywhere}#${ID} .mmr-info small{display:block;color:#655748}#${ID} .mmr-check{white-space:nowrap}#${ID} .mmr-number{font-size:12px;display:flex;flex-direction:column}#${ID} .mmr-number input{width:72px}#${ID} .mmr-bottom{position:sticky;bottom:0;padding:10px;background:#fffaf3;border-top:1px solid #d3c2b0}#${ID} .mmr-bottom p{font-size:12px}#${ID} #mmr-preview{background:#385d45;color:white;font-weight:bold}@media(prefers-color-scheme:dark){#${ID} .mmr-dialog,#${ID} .mmr-bottom{background:#302820;color:#fff5e7}#${ID} .mmr-summary{background:#294632}#${ID} button{background:#4b3d30;color:#fff5e7}#${ID} .mmr-info small{color:#ddcbbb}}`;document.head.append(style);
-const previous=window.renderRecipes;if(typeof previous==='function')window.renderRecipes=function(...args){const out=previous.apply(this,args);addButton();return out};if(typeof page!=='undefined'&&page==='recipes')addButton();
+const originalDetail=window.detail;
+const originalDismiss=window.dismissDialog;
+if(typeof originalDetail!=='function'||typeof originalDismiss!=='function')return;
+let editSnapshot=null;
+function currentForm(){
+ const ing=document.querySelector('#ings');
+ if(!ing||ing.readOnly||!document.querySelector('#v9editname'))return null;
+ const value=id=>document.querySelector(id)?.value??'';
+ return JSON.stringify({name:value('#v9editname'),cat:value('#v9editcat'),sub:value('#v9editsub'),ings:value('#ings'),steps:value('#steps'),servings:value('#v9editservings'),basis:value('#v9editbasis'),people:value('#slotpeople')});
+}
+function simplifyPersonalEditor(){
+ const basis=document.querySelector('#v9editbasis');
+ if(!basis)return;
+ // Keep the select in the DOM: the existing save handler reads it.
+ // Only hide it for recipes already converted to original quantities.
+ if(basis.value==='original'){
+   basis.value='original';
+   const label=basis.closest('label');
+   if(label)label.style.display='none';
+ }
+}
+window.detail=function(...args){
+ editSnapshot=null;
+ const result=originalDetail.apply(this,args);
+ simplifyPersonalEditor();
+ editSnapshot=currentForm();
+ return result;
+};
+window.dismissDialog=function(...args){
+ const now=currentForm();
+ if(now!==null&&editSnapshot!==null&&now===editSnapshot){
+   const ing=document.querySelector('#ings');
+   // Bypass the old unconditional "unsaved changes" check only when nothing changed.
+   ing.readOnly=true;
+   try{return originalDismiss.apply(this,args)}finally{ing.readOnly=false;editSnapshot=null}
+ }
+ return originalDismiss.apply(this,args);
+};
 })();
